@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Dashboard</title>
+  <style>
+    body { font-family: Arial; background: #f4f4f4; }
+    h2 { color: #0077cc; text-align: center; margin-top: 32px; }
+    table { background: white; border-collapse: collapse; margin-bottom: 30px; width: 92%; margin-left: 4%; }
+    th, td { border: 1px solid #222; padding: 7px 15px; text-align: left;}
+    th { background: #0077cc; color: white; }
+    td { background: #e6f2ff; }
+    .total-row { background: #dff0d8 !important; font-weight: bold; }
+    .input-form { margin: 18px 4%; background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 10px #ccc; display: flex; flex-wrap: wrap; align-items: center;}
+    .input-form label { margin: 0 6px 0 0; font-weight: bold;}
+    .input-form input { margin-right: 11px; padding: 5px 12px; border-radius: 4px; border: 1px solid #bbb; outline: none;}
+    .input-form button { padding: 7px 22px; background: #0077cc; color: white; border: none; border-radius: 4px; cursor:pointer;}
+    button.edit-btn { background: #ffd700; color: #222; margin-right: 7px; border-radius:4px; border:none; padding:5px 15px;}
+    button.delete-btn { background: #d9534f; color: white; border-radius:4px; border:none; padding:5px 15px;}
+    .export-btn { margin-bottom: 18px; background: #048840; color: white; padding: 8px 20px; border-radius: 4px; border: none; cursor: pointer;}
+    .total-row td { font-weight: bold; }
+    .disclaimer { background:#ffe0e0; color:#a10000; border:2px solid #ff4a4a; border-radius:7px; margin:22px 5% 20px 5%; padding:16px 14px; font-size:15px; font-weight:bold; box-shadow:0 4px 14px #facaca; text-align:center;}
+    @media(max-width:700px){
+      .input-form label, .input-form input { margin-right:4px; }
+      .input-form { flex-direction: column; align-items:flex-start; }
+      .input-form button { margin-top:12px;}
+    }
+  </style>
+</head>
+<body>
+  <h2>Dashboard</h2>
+  <button class="export-btn" onclick="exportTableToExcel('dataTable', 'inventory-data')">Export to Excel</button>
+  <form class="input-form" id="entryForm" autocomplete="off">
+    <label>Model:</label> <input type="text" id="model" required>
+    <label>Order Amnt:</label> <input type="number" id="order" required>
+    <label>Delivery Date:</label> <input type="text" id="delivery" required>
+    <label>Return:</label> <input type="number" id="return" required>
+    <label>Profit:</label> <input type="number" id="profit" required>
+    <label>Booker:</label> <input type="text" id="booker" required>
+    <!-- Payment fields start here -->
+    <label>Pay Date:</label> <input type="text" id="payDate">
+    <label>Amount:</label> <input type="number" id="payAmount">
+    <label>Payer:</label> <input type="text" id="payName">
+    <!-- Payment fields end here -->
+    <button type="submit" id="addBtn">Add Entry</button>
+  </form>
+  <table id="dataTable">
+    <thead>
+      <tr>
+        <th>Model</th>
+        <th>Order Amnt</th>
+        <th>Delivery Date</th>
+        <th>Return</th>
+        <th>Profit</th>
+        <th>Booker</th>
+        <th>Pay Date</th>
+        <th>Amount</th>
+        <th>Payer</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+    <tfoot>
+      <tr class="total-row">
+        <td>Total</td>
+        <td id="totalOrder">0</td>
+        <td>-</td>
+        <td id="totalReturn">0</td>
+        <td id="totalProfit">0</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+    </tfoot>
+  </table>
+  <div class="disclaimer" id="disclaimerBox">
+    ⚠️ This dashboard saves data only in this device/browser’s local storage. Your entries will not be visible or accessible from any other device or after clearing browser data.<br>
+    Example: If "electronic" data is saved on your mobile or laptop browser, it will remain available only there.
+  </div>
+  <script>
+    let entries = [];
+    let editIndex = null;
+
+    function saveEntries() {
+      localStorage.setItem('dashboardEntries', JSON.stringify(entries));
+    }
+
+    function loadEntries() {
+      entries = JSON.parse(localStorage.getItem('dashboardEntries') || '[]');
+    }
+
+    function updateTable() {
+      const tbody = document.querySelector("#dataTable tbody");
+      tbody.innerHTML = "";
+      let totalOrder = 0, totalReturn = 0, totalProfit = 0;
+      entries.forEach((entry, index) => {
+        let row = document.createElement("tr");
+        row.innerHTML = `
+          <td>${entry.model}</td>
+          <td>${entry.order}</td>
+          <td>${entry.delivery}</td>
+          <td>${entry.return}</td>
+          <td>${entry.profit}</td>
+          <td>${entry.booker}</td>
+          <td>${entry.payDate||''}</td>
+          <td>${entry.payAmount||''}</td>
+          <td>${entry.payName||''}</td>
+          <td>
+            <button class="edit-btn" onclick="editEntry(${index})">Edit</button>
+            <button class="delete-btn" onclick="deleteEntry(${index})">Delete</button>
+          </td>
+        `;
+        tbody.appendChild(row);
+        totalOrder += parseFloat(entry.order) || 0;
+        totalReturn += parseFloat(entry.return) || 0;
+        totalProfit += parseFloat(entry.profit) || 0;
+      });
+      document.getElementById("totalOrder").textContent = totalOrder;
+      document.getElementById("totalReturn").textContent = totalReturn;
+      document.getElementById("totalProfit").textContent = totalProfit;
+      saveEntries(); // Save after every update
+    }
+
+    document.getElementById("entryForm").onsubmit = function(e) {
+      e.preventDefault();
+      let entry = {
+        model: document.getElementById("model").value,
+        order: document.getElementById("order").value,
+        delivery: document.getElementById("delivery").value,
+        return: document.getElementById("return").value,
+        profit: document.getElementById("profit").value,
+        booker: document.getElementById("booker").value,
+        payDate: document.getElementById("payDate").value,
+        payAmount: document.getElementById("payAmount").value,
+        payName: document.getElementById("payName").value
+      };
+      if (editIndex === null) {
+        entries.push(entry);
+      } else {
+        entries[editIndex] = entry;
+        editIndex = null;
+        document.getElementById("addBtn").textContent = 'Add Entry';
+      }
+      updateTable();
+      this.reset();
+    };
+
+    window.editEntry = function(index) {
+      let entry = entries[index];
+      document.getElementById("model").value = entry.model;
+      document.getElementById("order").value = entry.order;
+      document.getElementById("delivery").value = entry.delivery;
+      document.getElementById("return").value = entry.return;
+      document.getElementById("profit").value = entry.profit;
+      document.getElementById("booker").value = entry.booker;
+      document.getElementById("payDate").value = entry.payDate||'';
+      document.getElementById("payAmount").value = entry.payAmount||'';
+      document.getElementById("payName").value = entry.payName||'';
+      editIndex = index;
+      document.getElementById("addBtn").textContent = 'Update Entry';
+    };
+
+    window.deleteEntry = function(index) {
+      entries.splice(index, 1);
+      updateTable();
+      document.getElementById("entryForm").reset();
+      editIndex = null;
+      document.getElementById("addBtn").textContent = 'Add Entry';
+    };
+
+    function exportTableToExcel(tableID, filename = "") {
+      var downloadLink;
+      var dataType = "application/vnd.ms-excel";
+      var tableSelect = document.getElementById(tableID);
+      var tableHTML = tableSelect.outerHTML.replace(/ /g, "%20");
+      filename = filename ? filename + ".xls" : "excel_data.xls";
+      downloadLink = document.createElement("a");
+      document.body.appendChild(downloadLink);
+      if (navigator.msSaveOrOpenBlob) {
+        var blob = new Blob(["\ufeff", tableHTML], { type: dataType });
+        navigator.msSaveOrOpenBlob(blob, filename);
+      } else {
+        downloadLink.href = "data:" + dataType + ", " + tableHTML;
+        downloadLink.download = filename;
+        downloadLink.click();
+      }
+    }
+
+    // On page load: animation + load entries
+    window.onload = function(){
+      // Disclaimer animation
+      let disc = document.getElementById('disclaimerBox');
+      let flashes = 0;
+      let interval = setInterval(() => {
+        disc.style.background = (disc.style.background == 'rgb(255, 224, 224)') ? '#ff4949' : '#ffe0e0';
+        flashes++;
+        if(flashes > 5) {
+          clearInterval(interval);
+          disc.style.background = '#ffe0e0';
+        }
+      }, 350);
+
+      // Load saved data
+      loadEntries();
+      updateTable();
+    };
+  </script>
+</body>
+</html>
